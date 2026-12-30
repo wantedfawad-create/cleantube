@@ -56,14 +56,17 @@ dialog::backdrop{background:#000b}
 <script>
 const KEY='cleantube_channels_v1';
 const DEFAULT_CHANNELS=[{"id": "UCnm88dbvKGKsbfGtC13H9zw", "name": "Radiology Defined", "handle": "radiologydefined94", "url": "https://www.youtube.com/@radiologydefined94"}, {"id": null, "name": "Radiology Today", "handle": "radiologytoday-s7k", "url": "https://www.youtube.com/@radiologytoday-s7k"}, {"id": "UCOytuNcDLnYF0WqwD84gYAA", "name": "Indian Radiologist", "handle": "indianradiologist", "url": "https://www.youtube.com/@indianradiologist"}, {"id": null, "name": "ENT Imaging", "handle": "ent_imaging", "url": "https://www.youtube.com/@ent_imaging"}, {"id": "UCauGkRvu7_p0obZ8Yp0bpMw", "name": "Radiology Video", "handle": "radiologyvideo", "url": "https://www.youtube.com/@radiologyvideo"}, {"id": "UCP7kGjA0KU6bgYTUUsFHG0g", "name": "Radiology Made Easy", "handle": "radiology_made_easy", "url": "https://www.youtube.com/@radiology_made_easy"}, {"id": null, "name": "RadVisionSNK", "handle": "radvisionsnk", "url": "https://www.youtube.com/@radvisionsnk"}, {"id": null, "name": "Radiology Everywhere", "handle": "radiologyeverywhere", "url": "https://www.youtube.com/@radiologyeverywhere"}, {"id": null, "name": "Dr Sam's Imaging Library", "handle": "drsamsimaginglibrary", "url": "https://www.youtube.com/@drsamsimaginglibrary"}, {"id": null, "name": "Viva Radiology World", "handle": "vivaradiologyworld6381", "url": "https://www.youtube.com/@vivaradiologyworld6381"}, {"id": null, "name": "Sadigulz", "handle": "sadigulz", "url": "https://www.youtube.com/@sadigulz"}, {"id": null, "name": "Radiology Pearls", "handle": "radiologypearls", "url": "https://www.youtube.com/@radiologypearls"}];
-let channels=JSON.parse(localStorage.getItem(KEY)||'null') || DEFAULT_CHANNELS;
+let savedChannels=null;
+try { savedChannels=JSON.parse(localStorage.getItem(KEY)||'null'); } catch(e) {}
+// An empty array was saved by the earlier starter build; restore the approved list in that case.
+let channels=(Array.isArray(savedChannels) && savedChannels.length>0) ? savedChannels : DEFAULT_CHANNELS;
 const $=id=>document.getElementById(id);
 function save(){localStorage.setItem(KEY,JSON.stringify(channels));renderChannels()}
 function parseChannel(s){
   s=s.trim();
-  const h=s.match(/(?:youtube\\.com\\/)?@([A-Za-z0-9._-]+)/i);
+  const h=s.match(/(?:youtube\.com\/)?@([A-Za-z0-9._-]+)/i);
   if(h) return {id:'',handle:h[1],name:'@'+h[1],url:'https://www.youtube.com/@'+h[1]};
-  const m=s.match(/\\/channel\\/(UC[\\w-]+)/);
+  const m=s.match(/\/channel\/(UC[\w-]+)/);
   if(m) return {id:m[1],handle:'',name:m[1],url:'https://www.youtube.com/channel/'+m[1]};
   if(/^UC[\\w-]{20,}$/.test(s)) return {id:s,handle:'',name:s,url:'https://www.youtube.com/channel/'+s};
   return null;
@@ -89,7 +92,7 @@ function dateText(s){const d=new Date(s);return isNaN(d)?'':d.toLocaleDateString
 async function loadFeed(){
  renderChannels();
  if(!channels.length){$('status').textContent='Add your first channel to start.';$('feed').innerHTML='<div class="empty">Your feed is empty.<br>Only channels you add will appear here.</div>';return}
- $('status').textContent='Loading latest uploads…';$('feed').innerHTML='';
+ $('status').textContent=`Loading latest uploads from ${channels.length} approved channels…`;$('feed').innerHTML='';
  let all=[],errors=[];
  for(const c of channels){
   try{
