@@ -28,7 +28,7 @@ dialog::backdrop{background:#000b}
 </style>
 </head>
 <body>
-<header><h1>▶ CleanTube</h1><p>Your 12 selected channels. No other channels.</p></header>
+<header><h1>▶ CleanTube</h1><p>Only your selected channels appear here.</p></header>
 <main>
   <div class="toolbar">
     <button class="primary" id="addBtn">＋ Add channel</button>
@@ -89,6 +89,45 @@ $('manageBtn').onclick=()=>{
 };
 $('refreshBtn').onclick=loadFeed;
 function dateText(s){const d=new Date(s);return isNaN(d)?'':d.toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'})}
+function xmlText(node, selector){return node.querySelector(selector)?.textContent?.trim()||''}
+async function fetchText(url){
+ const proxies=[
+  'https://api.allorigins.win/raw?url='+encodeURIComponent(url),
+  'https://corsproxy.io/?url='+encodeURIComponent(url)
+ ];
+ let last;
+ for(const p of proxies){
+  try{const r=await fetch(p,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const t=await r.text();if(!t || (!t.includes('<feed') && !t.includes('<rss')))throw Error('Feed proxy returned no XML');return t;}
+  catch(e){last=e;}
+ }
+ throw last||Error('Feed proxy unavailable');
+}
+async function getChannelFeed(c){
+ const route='/youtube/user/@'+c.handle;
+ const urls=[
+  'https://rsshub.rssforever.com'+route,
+  'https://rsshub.app'+route
+ ];
+ let last;
+ for(const u of urls){
+  try{
+   const raw=await fetchText(u);
+   const doc=new DOMParser().parseFromString(raw,'text/xml');
+   if(doc.querySelector('parsererror'))throw Error('Invalid feed XML');
+   const entries=[...doc.querySelectorAll('entry, item')];
+   if(!entries.length)throw Error('No uploads returned');
+   const feedTitle=xmlText(doc,'feed > title')||xmlText(doc,'channel > title')||c.name;
+   return {title:feedTitle,items:entries.map(item=>{
+    const linkNode=item.querySelector('link[rel="alternate"], link');
+    const link=linkNode?.getAttribute('href')||linkNode?.textContent?.trim()||'';
+    const namespacedId=[...item.children].find(x=>x.localName==='videoId')?.textContent?.trim()||'';
+    const videoId=xmlText(item,'videoId')||namespacedId||link.match(/[?&]v=([^&]+)/)?.[1]||'';
+    return {title:xmlText(item,'title')||'Untitled video',link:link||('https://www.youtube.com/watch?v='+videoId),videoId,author:xmlText(item,'author > name')||xmlText(item,'author')||feedTitle,date:xmlText(item,'published')||xmlText(item,'pubDate')};
+   })};
+  }catch(e){last=e;}
+ }
+ throw last||Error('Feed service unavailable');
+}
 async function loadFeed(){
  renderChannels();
  if(!channels.length){$('status').textContent='Add your first channel to start.';$('feed').innerHTML='<div class="empty">Your feed is empty.<br>Only channels you add will appear here.</div>';return}
@@ -96,18 +135,9 @@ async function loadFeed(){
  let all=[],errors=[];
  for(const c of channels){
   try{
-   // RSSHub supports @handles directly; a UC channel ID is not needed.
-   const feedUrl=c.handle
-     ? `https://rsshub.app/youtube/user/@${encodeURIComponent(c.handle)}`
-     : `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(c.id)}`;
-   const api=`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feedUrl)}`;
-   const r=await fetch(api);if(!r.ok)throw Error('Feed service unavailable');
-   const data=await r.json();if(data.status!=='ok')throw Error(data.message||'Could not read feed');
-   const title=data.feed?.title||c.name||c.handle||c.id;c.name=title;
-   for(const item of data.items||[]){
-    const videoId=(item.link||'').match(/[?&]v=([^&]+)/)?.[1] || item.guid?.match(/yt:video:([^:]+)/)?.[1];
-    all.push({title:item.title,link:item.link,videoId,author:title,date:item.pubDate});
-   }
+   if(!c.handle)throw Error('Channel handle missing; remove and re-add this channel using its @URL');
+   const data=await getChannelFeed(c);c.name=data.title||c.name;
+   for(const item of data.items)all.push({...item,author:item.author||c.name});
   }catch(e){errors.push((c.name||c.handle||c.id)+': '+e.message)}
  }
  save();all.sort((a,b)=>new Date(b.date)-new Date(a.date));
@@ -116,8 +146,9 @@ async function loadFeed(){
  <div class="info"><h3>${esc(v.title)}</h3><p>${esc(v.author)} · ${esc(dateText(v.date))}</p></div></article>`).join('');
  $('feed').querySelectorAll('.video').forEach(el=>el.onclick=()=>{if(el.dataset.link)window.open(el.dataset.link,'_blank','noopener')});
  $('status').textContent=`${all.length} recent video${all.length===1?'':'s'} from your selected channels.`+(errors.length?' Some feeds could not load: '+errors.join(' | '):'');
- if(!all.length)$('feed').innerHTML='<div class="empty">No videos found. Check channel IDs or try again later.</div>';
+ if(!all.length)$('feed').innerHTML='<div class="empty">No videos returned. The public feed service may be temporarily unavailable; try Refresh later.</div>';
 }
+if(!savedChannels || !Array.isArray(savedChannels) || savedChannels.length===0) localStorage.setItem(KEY,JSON.stringify(channels));
 renderChannels();loadFeed();
 if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script>
