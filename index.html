@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101318">
+<link rel="manifest" href="manifest.webmanifest">
+<title>CleanTube</title>
+<style>
+:root{color-scheme:dark;--bg:#101318;--panel:#1a2029;--muted:#aab4c3;--accent:#7dd3fc}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f7fb;font:15px system-ui,-apple-system,Segoe UI,sans-serif}
+header{position:sticky;top:0;background:#101318ed;backdrop-filter:blur(12px);padding:16px;z-index:2;border-bottom:1px solid #29313d}
+h1{font-size:21px;margin:0}header p{margin:4px 0 0;color:var(--muted);font-size:13px}
+main{max-width:900px;margin:auto;padding:16px}.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+button,.btn{background:#273342;color:white;border:1px solid #3b4a5d;border-radius:10px;padding:10px 13px;font:inherit;cursor:pointer}
+button.primary{background:#0c719b;border-color:#1597c7}.panel{background:var(--panel);border:1px solid #2b3542;border-radius:14px;padding:14px;margin:12px 0}
+input{background:#0f141b;color:white;border:1px solid #3b4655;border-radius:9px;padding:11px;width:100%;font:inherit}
+label{display:block;color:var(--muted);font-size:13px;margin:10px 0 6px}
+.row{display:flex;gap:8px}.row>*{flex:1}.hint{color:var(--muted);font-size:12px;line-height:1.5}
+.channels{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}.chip{font-size:12px;background:#263747;border-radius:20px;padding:6px 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.video{background:var(--panel);border:1px solid #2b3542;border-radius:13px;overflow:hidden;cursor:pointer}
+.video img{width:100%;aspect-ratio:16/9;object-fit:cover;background:#273342;display:block}
+.video .info{padding:11px}.video h3{font-size:14px;line-height:1.35;margin:0 0 7px}.video p{font-size:12px;color:var(--muted);margin:0}
+.status{color:var(--muted);font-size:13px;margin:12px 0}.empty{text-align:center;padding:35px 12px;color:var(--muted)}
+dialog{background:#1a2029;color:white;border:1px solid #3b4655;border-radius:15px;max-width:520px;width:calc(100% - 28px)}
+dialog::backdrop{background:#000b}
+</style>
+</head>
+<body>
+<header><h1>▶ CleanTube</h1><p>Your 12 selected channels. No other channels.</p></header>
+<main>
+  <div class="toolbar">
+    <button class="primary" id="addBtn">＋ Add channel</button>
+    <button id="refreshBtn">↻ Refresh</button>
+    <button id="manageBtn">Manage channels</button>
+  </div>
+  <div id="channels" class="channels"></div>
+  <div id="status" class="status">Add YouTube channels to build your private feed.</div>
+  <section id="feed" class="grid"></section>
+  <div class="panel hint"><b>Privacy:</b> Your channel list is stored in this browser on this device. CleanTube does not show YouTube recommendations. Videos open on YouTube when selected.</div>
+</main>
+<dialog id="addDialog">
+  <form method="dialog" id="addForm">
+    <h2>Add a channel</h2>
+    <label for="channelInput">YouTube channel URL or channel ID</label>
+    <input id="channelInput" placeholder="https://youtube.com/@channelname" required>
+    <p class="hint">Paste a YouTube @handle link, a /channel/UC… link, or a channel ID. @handles are supported.</p>
+    <div class="toolbar"><button class="primary" value="add">Add channel</button><button value="cancel">Cancel</button></div>
+  </form>
+</dialog>
+<dialog id="manageDialog">
+  <h2>Selected channels</h2><div id="manageList"></div>
+  <div class="toolbar"><button value="close" onclick="document.getElementById('manageDialog').close()">Close</button></div>
+</dialog>
+<script>
+const KEY='cleantube_channels_v1';
+const DEFAULT_CHANNELS=[{"id": "UCnm88dbvKGKsbfGtC13H9zw", "name": "Radiology Defined", "handle": "radiologydefined94", "url": "https://www.youtube.com/@radiologydefined94"}, {"id": null, "name": "Radiology Today", "handle": "radiologytoday-s7k", "url": "https://www.youtube.com/@radiologytoday-s7k"}, {"id": "UCOytuNcDLnYF0WqwD84gYAA", "name": "Indian Radiologist", "handle": "indianradiologist", "url": "https://www.youtube.com/@indianradiologist"}, {"id": null, "name": "ENT Imaging", "handle": "ent_imaging", "url": "https://www.youtube.com/@ent_imaging"}, {"id": "UCauGkRvu7_p0obZ8Yp0bpMw", "name": "Radiology Video", "handle": "radiologyvideo", "url": "https://www.youtube.com/@radiologyvideo"}, {"id": "UCP7kGjA0KU6bgYTUUsFHG0g", "name": "Radiology Made Easy", "handle": "radiology_made_easy", "url": "https://www.youtube.com/@radiology_made_easy"}, {"id": null, "name": "RadVisionSNK", "handle": "radvisionsnk", "url": "https://www.youtube.com/@radvisionsnk"}, {"id": null, "name": "Radiology Everywhere", "handle": "radiologyeverywhere", "url": "https://www.youtube.com/@radiologyeverywhere"}, {"id": null, "name": "Dr Sam's Imaging Library", "handle": "drsamsimaginglibrary", "url": "https://www.youtube.com/@drsamsimaginglibrary"}, {"id": null, "name": "Viva Radiology World", "handle": "vivaradiologyworld6381", "url": "https://www.youtube.com/@vivaradiologyworld6381"}, {"id": null, "name": "Sadigulz", "handle": "sadigulz", "url": "https://www.youtube.com/@sadigulz"}, {"id": null, "name": "Radiology Pearls", "handle": "radiologypearls", "url": "https://www.youtube.com/@radiologypearls"}];
+let channels=JSON.parse(localStorage.getItem(KEY)||'null') || DEFAULT_CHANNELS;
+const $=id=>document.getElementById(id);
+function save(){localStorage.setItem(KEY,JSON.stringify(channels));renderChannels()}
+function parseChannel(s){
+  s=s.trim();
+  const h=s.match(/(?:youtube\\.com\\/)?@([A-Za-z0-9._-]+)/i);
+  if(h) return {id:'',handle:h[1],name:'@'+h[1],url:'https://www.youtube.com/@'+h[1]};
+  const m=s.match(/\\/channel\\/(UC[\\w-]+)/);
+  if(m) return {id:m[1],handle:'',name:m[1],url:'https://www.youtube.com/channel/'+m[1]};
+  if(/^UC[\\w-]{20,}$/.test(s)) return {id:s,handle:'',name:s,url:'https://www.youtube.com/channel/'+s};
+  return null;
+}
+function renderChannels(){
+  $('channels').innerHTML=channels.map(c=>`<a class="chip" style="text-decoration:none;color:inherit" href="${esc(c.url||('https://www.youtube.com/channel/'+c.id))}" target="_blank" rel="noopener">${esc(c.name||c.handle||c.id)}</a>`).join('');
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+$('addBtn').onclick=()=>$('addDialog').showModal();
+$('addForm').onsubmit=e=>{
+ e.preventDefault();const c=parseChannel($('channelInput').value);
+ if(!c){alert('Paste a YouTube @handle URL, /channel/UC… URL, or channel ID.');return}
+ if(channels.some(x=>(x.handle&&c.handle&&x.handle.toLowerCase()===c.handle.toLowerCase())||(x.id&&c.id&&x.id===c.id))){alert('That channel is already in your list.');return}
+ channels.push(c);save();$('channelInput').value='';$('addDialog').close();loadFeed();
+};
+$('manageBtn').onclick=()=>{
+ $('manageList').innerHTML=channels.length?channels.map((c,i)=>`<div class="panel row" style="align-items:center"><div><b>${esc(c.name)}</b><div class="hint">${esc(c.id)}</div></div><button data-remove="${i}">Remove</button></div>`).join(''):'<p class="hint">No channels added yet.</p>';
+ $('manageList').querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{channels.splice(+b.dataset.remove,1);save();$('manageBtn').click();loadFeed()});
+ $('manageDialog').showModal();
+};
+$('refreshBtn').onclick=loadFeed;
+function dateText(s){const d=new Date(s);return isNaN(d)?'':d.toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'})}
+async function loadFeed(){
+ renderChannels();
+ if(!channels.length){$('status').textContent='Add your first channel to start.';$('feed').innerHTML='<div class="empty">Your feed is empty.<br>Only channels you add will appear here.</div>';return}
+ $('status').textContent='Loading latest uploads…';$('feed').innerHTML='';
+ let all=[],errors=[];
+ for(const c of channels){
+  try{
+   // RSSHub supports @handles directly; a UC channel ID is not needed.
+   const feedUrl=c.handle
+     ? `https://rsshub.app/youtube/user/@${encodeURIComponent(c.handle)}`
+     : `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(c.id)}`;
+   const api=`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feedUrl)}`;
+   const r=await fetch(api);if(!r.ok)throw Error('Feed service unavailable');
+   const data=await r.json();if(data.status!=='ok')throw Error(data.message||'Could not read feed');
+   const title=data.feed?.title||c.name||c.handle||c.id;c.name=title;
+   for(const item of data.items||[]){
+    const videoId=(item.link||'').match(/[?&]v=([^&]+)/)?.[1] || item.guid?.match(/yt:video:([^:]+)/)?.[1];
+    all.push({title:item.title,link:item.link,videoId,author:title,date:item.pubDate});
+   }
+  }catch(e){errors.push((c.name||c.handle||c.id)+': '+e.message)}
+ }
+ save();all.sort((a,b)=>new Date(b.date)-new Date(a.date));
+ $('feed').innerHTML=all.map(v=>`<article class="video" data-link="${esc(v.link||'')}">
+ <img loading="lazy" src="${v.videoId?'https://i.ytimg.com/vi/'+encodeURIComponent(v.videoId)+'/hqdefault.jpg':''}" alt="">
+ <div class="info"><h3>${esc(v.title)}</h3><p>${esc(v.author)} · ${esc(dateText(v.date))}</p></div></article>`).join('');
+ $('feed').querySelectorAll('.video').forEach(el=>el.onclick=()=>{if(el.dataset.link)window.open(el.dataset.link,'_blank','noopener')});
+ $('status').textContent=`${all.length} recent video${all.length===1?'':'s'} from your selected channels.`+(errors.length?' Some feeds could not load: '+errors.join(' | '):'');
+ if(!all.length)$('feed').innerHTML='<div class="empty">No videos found. Check channel IDs or try again later.</div>';
+}
+renderChannels();loadFeed();
+if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body></html>

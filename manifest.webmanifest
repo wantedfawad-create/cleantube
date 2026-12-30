@@ -1,0 +1,9 @@
+{
+  "name": "CleanTube",
+  "short_name": "CleanTube",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#101318",
+  "theme_color": "#101318",
+  "description": "A YouTube feed limited to channels you select."
+}
